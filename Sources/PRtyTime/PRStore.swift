@@ -110,6 +110,16 @@ final class PRStore {
         Task { await checkForUpdate() }
     }
 
+    /// After a Settings filter change: polls now if it lists PRs the last poll
+    /// didn't fetch line counts and checks for.
+    func filterChanged(from old: PRFilter, to new: PRFilter) {
+        let settings = Prefs.pollSettings.diff
+        func listed(_ filter: PRFilter) -> Set<String> {
+            Set(MenuSections(buckets: buckets, staleDays: settings.staleDays, hideBots: settings.ignoreBots, filter: filter).listed.map(\.id))
+        }
+        if !listed(new).isSubset(of: listed(old)) { refreshNow() }
+    }
+
     func markRead(_ id: String) {
         markRead([id])
     }

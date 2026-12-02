@@ -93,11 +93,20 @@ public struct MenuSections: Sendable {
         return copy
     }
 
-    public init(buckets: [Bucket: [PullRequest]], staleDays: Int, hideBots: Bool, snoozed: Set<String> = [], now: Date = Date()) {
+    /// Every PR listed, snoozed ones included.
+    public var listed: [PullRequest] {
+        toReview.map(\.pr) + reviewed + mine + snoozedReview.map(\.pr) + snoozedMine
+    }
+
+    public init(buckets: [Bucket: [PullRequest]], staleDays: Int, hideBots: Bool, filter: PRFilter = PRFilter(),
+                snoozed: Set<String> = [], now: Date = Date()) {
         var seen = Set<String>()
         func take(_ bucket: Bucket) -> [PullRequest] {
             (buckets[bucket] ?? [])
-                .filter { !(hideBots && $0.author?.isBotLike == true) && seen.insert($0.id).inserted }
+                .filter {
+                    !(hideBots && $0.author?.isBotLike == true) && filter.shows($0, mine: bucket == .mine)
+                        && seen.insert($0.id).inserted
+                }
                 .sorted { $0.updatedAt > $1.updatedAt }
         }
         let direct = take(.direct)

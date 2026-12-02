@@ -7,9 +7,11 @@ struct MenuBarLabel: View {
     let store: PRStore
     @AppStorage(Prefs.staleDays) private var staleDays = Prefs.Default.staleDays
     @AppStorage(Prefs.ignoreBots) private var ignoreBots = Prefs.Default.ignoreBots
+    @AppStorage(Prefs.prFilter) private var prFilter = Prefs.Default.prFilter
 
     var body: some View {
-        let count = MenuSections(buckets: store.buckets, staleDays: staleDays, hideBots: ignoreBots, snoozed: Set(store.snoozed.keys)).badgeCount
+        let count = MenuSections(buckets: store.buckets, staleDays: staleDays, hideBots: ignoreBots, filter: prFilter,
+                                 snoozed: Set(store.snoozed.keys)).badgeCount
         HStack(spacing: 2) {
             if store.errorMessage == nil {
                 Image(nsImage: MenuBarIcon.image).renderingMode(.template)
@@ -30,6 +32,7 @@ struct MenuContent: View {
     let store: PRStore
     @AppStorage(Prefs.staleDays) private var staleDays = Prefs.Default.staleDays
     @AppStorage(Prefs.ignoreBots) private var ignoreBots = Prefs.Default.ignoreBots
+    @AppStorage(Prefs.prFilter) private var prFilter = Prefs.Default.prFilter
     @AppStorage(Prefs.showLineCounts) private var showLineCounts = Prefs.Default.showLineCounts
     @AppStorage(Prefs.showChecks) private var showChecks = Prefs.Default.showChecks
     @AppStorage(Prefs.customRepoOrder) private var customRepoOrder = Prefs.Default.customRepoOrder
@@ -39,7 +42,8 @@ struct MenuContent: View {
     private let panel = PanelState.shared
 
     var body: some View {
-        let all = MenuSections(buckets: store.buckets, staleDays: staleDays, hideBots: ignoreBots, snoozed: Set(store.snoozed.keys))
+        let all = MenuSections(buckets: store.buckets, staleDays: staleDays, hideBots: ignoreBots, filter: prFilter,
+                               snoozed: Set(store.snoozed.keys))
         let shown = filtering ? all.filtered(panel.query) : all
         let rows = shown.rows(panel.tab, collapsed: filtering ? [] : panel.collapsed, snoozedOpen: filtering || panel.snoozedOpen.contains(panel.tab), order: repoOrder)
         let selected = selection(in: rows)

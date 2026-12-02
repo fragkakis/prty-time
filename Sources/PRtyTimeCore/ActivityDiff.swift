@@ -92,15 +92,18 @@ public struct PRNotification: Sendable, Equatable {
 public struct DiffSettings: Sendable {
     public var ignoreBots: Bool
     public var staleDays: Int
+    /// PRs it doesn't show don't notify or get a dot.
+    public var filter: PRFilter
     /// Debug: count your own actions as activity.
     public var notifySelf: Bool
     public var enabled: Set<NotificationCategory>
     public var now: Date
 
-    public init(ignoreBots: Bool = true, staleDays: Int = 30, notifySelf: Bool = false,
+    public init(ignoreBots: Bool = true, staleDays: Int = 30, filter: PRFilter = PRFilter(), notifySelf: Bool = false,
                 enabled: Set<NotificationCategory> = Set(NotificationCategory.allCases), now: Date = Date()) {
         self.ignoreBots = ignoreBots
         self.staleDays = staleDays
+        self.filter = filter
         self.notifySelf = notifySelf
         self.enabled = enabled
         self.now = now
@@ -161,9 +164,10 @@ public enum ActivityDiff {
         let orderedPRs = Bucket.allCases.flatMap { poll.prs(in: $0) }
         var handled = Set<String>()
         for pr in orderedPRs where handled.insert(pr.id).inserted {
-            // Still recorded in the snapshot above, so turning the setting off
-            // later doesn't announce every bot PR as a new request.
+            // Still recorded in the snapshot above, so showing them later
+            // doesn't announce each one as a new request.
             if settings.ignoreBots && pr.author?.isBotLike == true { continue }
+            if !settings.filter.shows(pr, mine: mine.contains(pr.id)) { continue }
             var parts: [String] = []
             var events: [Event] = []
             var category: NotificationCategory?
@@ -215,6 +219,7 @@ public enum ActivityDiff {
             for pr in poll.closed where pr.merged {
                 guard let before = previous.prs[pr.id] else { continue }
                 if settings.ignoreBots && pr.author?.isBotLike == true { continue }
+                if !settings.filter.shows(repo: pr.repo, author: pr.author?.login, mine: pr.author?.login == poll.viewer) { continue }
                 // Your own merges are skipped, unless auto-merge did it for you.
                 let byYou = pr.mergedBy == poll.viewer
                 let auto = before.autoMerge == true

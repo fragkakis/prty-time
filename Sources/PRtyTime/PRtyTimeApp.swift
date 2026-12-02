@@ -64,6 +64,8 @@ enum Prefs {
     static let notificationGrouping = "notificationGrouping"
     /// Repo groups in the order dragged into (`PanelState.repoOrder`), not newest activity first.
     static let customRepoOrder = "customRepoOrder"
+    /// The Filters tab's Hide and Only show rules (`PRFilter.rawValue`).
+    static let prFilter = "prFilter"
 
     static func notifyKey(_ category: NotificationCategory) -> String { "notify.\(category.rawValue)" }
 
@@ -85,6 +87,7 @@ enum Prefs {
         static let notify = true
         static let notificationGrouping = NotificationGrouping.together
         static let customRepoOrder = false
+        static let prFilter = PRFilter()
     }
 
     /// The saved settings a poll runs with.
@@ -96,6 +99,7 @@ enum Prefs {
             diff: DiffSettings(
                 ignoreBots: defaults.bool(forKey: ignoreBots),
                 staleDays: defaults.integer(forKey: staleDays),
+                filter: PRFilter(rawValue: defaults.string(forKey: prFilter) ?? ""),
                 notifySelf: notifySelf,
                 enabled: Set(NotificationCategory.allCases.filter { defaults.bool(forKey: notifyKey($0)) })
             )
@@ -107,6 +111,7 @@ enum Prefs {
             pollMinutes: Default.pollMinutes, staleDays: Default.staleDays, ignoreBots: Default.ignoreBots,
             showLineCounts: Default.showLineCounts, showChecks: Default.showChecks, checkUpdates: Default.checkUpdates,
             notificationGrouping: Default.notificationGrouping.rawValue, customRepoOrder: Default.customRepoOrder,
+            prFilter: Default.prFilter.rawValue,
         ]
         for category in NotificationCategory.allCases { defaults[notifyKey(category)] = Default.notify }
         UserDefaults.standard.register(defaults: defaults)

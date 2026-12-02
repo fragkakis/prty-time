@@ -78,8 +78,10 @@ public actor Poller {
                     errors.append("checking \(missing.count) closed PRs failed: \(error.localizedDescription)")
                 }
             }
-            let sections = MenuSections(buckets: data.buckets, staleDays: settings.diff.staleDays, hideBots: settings.diff.ignoreBots, now: now)
-            let shown = sections.toReview.map(\.pr) + sections.reviewed + sections.mine
+            let shown = MenuSections(
+                buckets: data.buckets, staleDays: settings.diff.staleDays, hideBots: settings.diff.ignoreBots,
+                filter: settings.diff.filter, now: now
+            ).listed
             // For every PR on show (only yours notify when they fail), every
             // poll, not only for updated PRs like details: checks finishing
             // needn't change a PR's updatedAt.

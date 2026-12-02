@@ -4,8 +4,8 @@ macOS menu-bar app (SwiftUI `MenuBarExtra`) that lists the GitHub PRs waiting on
 
 ## Layout
 
-- `Sources/PRtyTimeCore`: pure logic, unit-tested. `GitHubClient` (one GraphQL poll, `nodes(ids:)` lookup to tell merged from closed, REST notifications for read state; token from `gh auth token`), `ActivityDiff` (snapshot diff → notifications and unread dots), `Inbox` (clears dots for PRs read on GitHub), `StateStore`.
-- `Sources/PRtyTime`: the app. `PRStore` runs the poll loop; `MenuContent` is the panel (`PRRow` its rows, `PanelState` its view state); `SettingsView`, `Notifier`, `MenuBarIcon`, `HotKey` (global shortcut).
+- `Sources/PRtyTimeCore`: pure logic, unit-tested. `GitHubClient` (one GraphQL poll, `nodes(ids:)` lookup to tell merged from closed, REST notifications for read state; token from `gh auth token`), `ActivityDiff` (snapshot diff → notifications and unread dots), `Inbox` (clears dots for PRs read on GitHub), `PRFilter` (Settings' Hide / Only show rules; applied where bots are hidden: `MenuSections` and `ActivityDiff`), `StateStore`.
+- `Sources/PRtyTime`: the app. `PRStore` runs the poll loop; `MenuContent` is the panel (`PRRow` its rows, `PanelState` its view state); `SettingsView` (a tab per area), `Notifier`, `MenuBarIcon`, `HotKey` (global shortcut).
 - MenuBarExtra has no API to open its panel from code. `MenuBarPanel` (HotKey.swift) finds SwiftUI's status item through private AppKit: on macOS 27 it calls `_requestExpandedInterfaceSession` (the button has no action, so `performClick` does nothing); earlier it clicks the button. If the shortcut stops opening the panel after a macOS update, start there.
 - `Tests/PRtyTimeCoreTests`: Swift Testing, Core only.
 - Status colors are `Color.success`/`danger`/`attention` (PRRow.swift), not the system `.green`/`.red`, which fall below 4.5:1 on the panel. VoiceOver reads a row's state from `PullRequest.spokenDetails` (Core): a new row indicator goes there too.

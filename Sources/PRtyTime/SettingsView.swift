@@ -6,72 +6,35 @@ import SwiftUI
 // No @State here: in the macOS 27 SDK it's a macro whose plugin only ships with
 // Xcode, so it doesn't build with the Command Line Tools alone.
 struct SettingsView: View {
+    var body: some View {
+        TabView {
+            Tab("General", systemImage: "gearshape") { GeneralSettings() }
+            Tab("Panel", systemImage: "menubar.rectangle") { PanelSettings() }
+            Tab("Notifications", systemImage: "bell.badge") { NotificationSettings() }
+            Tab("Filters", systemImage: "line.3.horizontal.decrease.circle") { FilterSettings() }
+        }
+    }
+}
+
+private extension View {
+    /// The window fits each tab, as in other Settings windows.
+    func settingsTab() -> some View {
+        formStyle(.grouped)
+            .frame(width: 420)
+            .fixedSize()
+    }
+}
+
+private struct GeneralSettings: View {
     @AppStorage(Prefs.pollMinutes) private var pollMinutes = Prefs.Default.pollMinutes
-    @AppStorage(Prefs.staleDays) private var staleDays = Prefs.Default.staleDays
-    @AppStorage(Prefs.ignoreBots) private var ignoreBots = Prefs.Default.ignoreBots
-    @AppStorage(Prefs.showLineCounts) private var showLineCounts = Prefs.Default.showLineCounts
-    @AppStorage(Prefs.showChecks) private var showChecks = Prefs.Default.showChecks
     @AppStorage(Prefs.checkUpdates) private var checkUpdates = Prefs.Default.checkUpdates
-    @AppStorage(Prefs.notifyKey(.myPRs)) private var notifyMyPRs = Prefs.Default.notify
-    @AppStorage(Prefs.notifyKey(.reviewRequests)) private var notifyRequests = Prefs.Default.notify
-    @AppStorage(Prefs.notifyKey(.reviewing)) private var notifyReviewing = Prefs.Default.notify
-    @AppStorage(Prefs.notifyKey(.merged)) private var notifyMerged = Prefs.Default.notify
-    @AppStorage(Prefs.notifyKey(.checks)) private var notifyChecks = Prefs.Default.notify
-    @AppStorage(Prefs.notificationGrouping) private var grouping = Prefs.Default.notificationGrouping
-    @AppStorage(Prefs.customRepoOrder) private var customRepoOrder = Prefs.Default.customRepoOrder
     private let loginItem = LoginItem.shared
-    private let hotKey = HotKey.shared
     private let store = PRStore.shared
-    private let panel = PanelState.shared
 
     var body: some View {
         Form {
-            Section("Polling") {
-                Stepper("Check every \(Int(pollMinutes)) min", value: $pollMinutes, in: 1...30, step: 1)
-                Stepper("Hide team requests idle for \(staleDays) days", value: $staleDays, in: 1...365)
-                Toggle("Ignore bots (hide their PRs, mute their comments)", isOn: $ignoreBots)
-            }
-            Section("Panel") {
-                Toggle("Show lines added and removed", isOn: $showLineCounts)
-                Toggle("Show checks and merge conflicts", isOn: $showChecks)
-                    .onChange(of: showChecks) { _, on in if on { PRStore.shared.refreshNow() } }
-                Toggle("Drag repos into your own order", isOn: $customRepoOrder)
-                if customRepoOrder {
-                    LabeledContent {
-                        Button("Reset Order") { panel.repoOrder = [] }
-                            .disabled(panel.repoOrder.isEmpty)
-                    } label: {
-                        Text("Repos you haven't moved go below the rest, newest activity first.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            Section("Keyboard") {
-                LabeledContent("Open the panel from anywhere") { ShortcutRecorder() }
-                if let error = hotKey.error {
-                    Text(error).font(.caption).foregroundStyle(Color.danger)
-                }
-                if hotKey.openFailed {
-                    Text("The shortcut couldn't open the panel on this version of macOS. Click the menu-bar icon instead.")
-                        .font(.caption).foregroundStyle(Color.danger)
-                }
-                Text("In the panel, ↑ and ↓ pick a PR, ↩ opens it, and ⌘1 and ⌘2 switch tabs.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Section("Notify me about") {
-                Toggle("Reviews and comments on my PRs", isOn: $notifyMyPRs)
-                Toggle("New review requests", isOn: $notifyRequests)
-                Toggle("Activity on PRs I review", isOn: $notifyReviewing)
-                Toggle("Merges of my PRs and PRs I review", isOn: $notifyMerged)
-                Toggle("Failed checks on my PRs", isOn: $notifyChecks)
-                    .disabled(!showChecks)
-                Picker("Group notifications", selection: $grouping) {
-                    ForEach(NotificationGrouping.allCases, id: \.self) { Text($0.label).tag($0) }
-                }
-            }
             Section {
+                Stepper("Check every \(Int(pollMinutes)) min", value: $pollMinutes, in: 1...30, step: 1)
                 // A closure, not `set: loginItem.set`: passing the method crashes Swift 6.3's compiler.
                 Toggle("Launch at login", isOn: Binding(get: { loginItem.isEnabled }, set: { loginItem.set($0) }))
                 if let error = loginItem.error {
@@ -105,9 +68,220 @@ struct SettingsView: View {
                     .onChange(of: checkUpdates) { _, on in store.updateChecksChanged(on) }
             }
         }
-        .formStyle(.grouped)
-        .frame(width: 420)
-        .fixedSize()
+        .settingsTab()
+    }
+}
+
+private struct PanelSettings: View {
+    @AppStorage(Prefs.showLineCounts) private var showLineCounts = Prefs.Default.showLineCounts
+    @AppStorage(Prefs.showChecks) private var showChecks = Prefs.Default.showChecks
+    @AppStorage(Prefs.customRepoOrder) private var customRepoOrder = Prefs.Default.customRepoOrder
+    private let hotKey = HotKey.shared
+    private let panel = PanelState.shared
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Show lines added and removed", isOn: $showLineCounts)
+                Toggle("Show checks and merge conflicts", isOn: $showChecks)
+                    .onChange(of: showChecks) { _, on in if on { PRStore.shared.refreshNow() } }
+                Toggle("Drag repos into your own order", isOn: $customRepoOrder)
+                if customRepoOrder {
+                    LabeledContent {
+                        Button("Reset Order") { panel.repoOrder = [] }
+                            .disabled(panel.repoOrder.isEmpty)
+                    } label: {
+                        Text("Repos you haven't moved go below the rest, newest activity first.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Section("Keyboard") {
+                LabeledContent("Open the panel from anywhere") { ShortcutRecorder() }
+                if let error = hotKey.error {
+                    Text(error).font(.caption).foregroundStyle(Color.danger)
+                }
+                if hotKey.openFailed {
+                    Text("The shortcut couldn't open the panel on this version of macOS. Click the menu-bar icon instead.")
+                        .font(.caption).foregroundStyle(Color.danger)
+                }
+                Text("In the panel, ↑ and ↓ pick a PR, ↩ opens it, and ⌘1 and ⌘2 switch tabs.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .settingsTab()
+    }
+}
+
+private struct NotificationSettings: View {
+    @AppStorage(Prefs.notifyKey(.myPRs)) private var notifyMyPRs = Prefs.Default.notify
+    @AppStorage(Prefs.notifyKey(.reviewRequests)) private var notifyRequests = Prefs.Default.notify
+    @AppStorage(Prefs.notifyKey(.reviewing)) private var notifyReviewing = Prefs.Default.notify
+    @AppStorage(Prefs.notifyKey(.merged)) private var notifyMerged = Prefs.Default.notify
+    @AppStorage(Prefs.notifyKey(.checks)) private var notifyChecks = Prefs.Default.notify
+    @AppStorage(Prefs.notificationGrouping) private var grouping = Prefs.Default.notificationGrouping
+    @AppStorage(Prefs.showChecks) private var showChecks = Prefs.Default.showChecks
+
+    var body: some View {
+        Form {
+            Section("Notify me about") {
+                Toggle("Reviews and comments on my PRs", isOn: $notifyMyPRs)
+                Toggle("New review requests", isOn: $notifyRequests)
+                Toggle("Activity on PRs I review", isOn: $notifyReviewing)
+                Toggle("Merges of my PRs and PRs I review", isOn: $notifyMerged)
+                Toggle("Failed checks on my PRs", isOn: $notifyChecks)
+                    .disabled(!showChecks)
+            }
+            Section {
+                Picker("Group notifications", selection: $grouping) {
+                    ForEach(NotificationGrouping.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+            }
+        }
+        .settingsTab()
+    }
+}
+
+private struct FilterSettings: View {
+    @AppStorage(Prefs.ignoreBots) private var ignoreBots = Prefs.Default.ignoreBots
+    @AppStorage(Prefs.staleDays) private var staleDays = Prefs.Default.staleDays
+    @AppStorage(Prefs.prFilter) private var prFilter = Prefs.Default.prFilter
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Ignore bots (hide their PRs, mute their comments)", isOn: $ignoreBots)
+                Stepper("Hide team requests idle for \(staleDays) days", value: $staleDays, in: 1...365)
+            }
+            Section("Hide PRs from") {
+                RuleList(list: .hide, rules: $prFilter.hide)
+                caption("Hidden PRs leave the panel, the badge and notifications, even when Only show lists them.")
+            }
+            Section("Only show PRs from") {
+                RuleList(list: .only, rules: $prFilter.only)
+                caption("Empty shows everything. Add organizations or repositories to see only PRs in them, "
+                    + "and authors to see only PRs they opened. Author rules leave your own PRs alone.")
+            }
+        }
+        .settingsTab()
+        .onChange(of: prFilter) { old, new in PRStore.shared.filterChanged(from: old, to: new) }
+    }
+
+    private func caption(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+enum FilterList {
+    case hide, only
+}
+
+/// The rules of one of the Filters tab's lists, and a row to add one.
+private struct RuleList: View {
+    let list: FilterList
+    let rules: Binding<[PRFilter.Rule]>
+    private let editor = FilterEditor.shared
+
+    var body: some View {
+        ForEach(rules.wrappedValue) { rule in
+            HStack(spacing: 8) {
+                Image(systemName: rule.kind.symbol)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 18)
+                    .accessibilityHidden(true)
+                Text(rule.value)
+                Spacer()
+                Text(rule.kind.label)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button { rules.wrappedValue.removeAll { $0.id == rule.id } } label: { Image(systemName: "minus.circle.fill") }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .help("Remove")
+                    .accessibilityLabel("Remove \(rule.kind.label.lowercased()) \(rule.value)")
+            }
+        }
+        HStack(spacing: 8) {
+            // A menu, not a pop-up Picker, to line its icon up with the rules' above.
+            Menu {
+                Picker("Kind", selection: Binding(get: { kind }, set: { editor.kind[list] = $0 })) {
+                    ForEach(PRFilter.Kind.allCases, id: \.self) { Label($0.label, systemImage: $0.symbol).tag($0) }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } label: {
+                Label(kind.label, systemImage: kind.symbol)
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .accessibilityLabel("Kind, \(kind.label)")
+            TextField("Name", text: Binding(get: { text }, set: { editor.text[list] = $0 }), prompt: Text(kind.example))
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.leading)
+                .onSubmit(add)
+            Button("Add", action: add)
+                .disabled(newRule == nil)
+        }
+    }
+
+    private var kind: PRFilter.Kind { editor.kind[list] ?? .org }
+    private var text: String { editor.text[list] ?? "" }
+
+    /// What the add row would add: nothing when it isn't a name, or is listed already.
+    private var newRule: PRFilter.Rule? {
+        guard let rule = PRFilter.Rule(kind: kind, input: text),
+              !rules.wrappedValue.contains(where: { $0.id == rule.id })
+        else { return nil }
+        return rule
+    }
+
+    private func add() {
+        guard let rule = newRule else { return }
+        rules.wrappedValue.append(rule)
+        editor.text[list] = ""
+    }
+}
+
+/// What's typed in the Filters tab's add rows, kept here because `@State`
+/// isn't available (see `SettingsView`).
+@MainActor @Observable
+final class FilterEditor {
+    static let shared = FilterEditor()
+
+    var kind: [FilterList: PRFilter.Kind] = [:]
+    var text: [FilterList: String] = [:]
+}
+
+private extension PRFilter.Kind {
+    var label: String {
+        switch self {
+        case .org: "Organization"
+        case .repo: "Repository"
+        case .author: "Author"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .org: "building.2"
+        case .repo: "book.closed"
+        case .author: "person"
+        }
+    }
+
+    /// The add row's placeholder.
+    var example: String {
+        switch self {
+        case .org: "acme"
+        case .repo: "acme/api"
+        case .author: "octocat"
+        }
     }
 }
 
