@@ -56,6 +56,25 @@ public struct PRFilter: Sendable, Hashable {
         }
     }
 
+    /// The author rules in a list of logins typed with commas (or new lines)
+    /// between them: "@foo,bar, baz" is foo, bar and baz. Spaces around a name
+    /// and a leading "@" are dropped, as are repeats. `rejected`: the entries
+    /// that aren't a login.
+    public static func authors(in text: String) -> (rules: [Rule], rejected: [String]) {
+        var rules: [Rule] = []
+        var rejected: [String] = []
+        for entry in text.split(whereSeparator: { $0 == "," || $0.isNewline }) {
+            let entry = entry.trimmingCharacters(in: .whitespaces)
+            if entry.isEmpty { continue }
+            guard let rule = Rule(kind: .author, input: entry) else {
+                rejected.append(entry)
+                continue
+            }
+            if !rules.contains(where: { $0.id == rule.id }) { rules.append(rule) }
+        }
+        return (rules, rejected)
+    }
+
     public var hide: [Rule]
     public var only: [Rule]
     /// Hides drafts, except your own.

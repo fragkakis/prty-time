@@ -158,16 +158,20 @@ private struct FilterSettings: View {
             }
             Section("Hide PRs from") {
                 RuleList(list: .hide, rules: $prFilter.hide)
+                AuthorsField(list: .hide, rules: $prFilter.hide)
                 caption("Hidden PRs leave the panel, the badge and notifications, even when Only show lists them.")
             }
             Section("Only show PRs from") {
                 RuleList(list: .only, rules: $prFilter.only)
+                AuthorsField(list: .only, rules: $prFilter.only)
                 caption("Empty shows everything. Add organizations or repositories to see only PRs in them, "
-                    + "and authors to see only PRs they opened. Author rules leave your own PRs alone.")
+                    + "and authors to see only PRs they opened. Authors leave your own PRs alone.")
             }
         }
         .settingsTab()
         .onChange(of: prFilter) { old, new in PRStore.shared.filterChanged(from: old, to: new) }
+        // Next time, the fields show the saved authors, tidied.
+        .onDisappear { FilterEditor.shared.authors = [:] }
     }
 
     private func caption(_ text: String) -> some View {
@@ -182,14 +186,15 @@ enum FilterList {
     case hide, only
 }
 
-/// The rules of one of the Filters tab's lists, and a row to add one.
+/// The organization and repository rules of one of the Filters tab's lists,
+/// and a row to add one. Its authors are in `AuthorsField`.
 private struct RuleList: View {
     let list: FilterList
     let rules: Binding<[PRFilter.Rule]>
     private let editor = FilterEditor.shared
 
     var body: some View {
-        ForEach(rules.wrappedValue) { rule in
+        ForEach(rules.wrappedValue.filter { $0.kind != .author }) { rule in
             HStack(spacing: 8) {
                 Image(systemName: rule.kind.symbol)
                     .foregroundStyle(.secondary)
@@ -211,7 +216,7 @@ private struct RuleList: View {
             // A menu, not a pop-up Picker, to line its icon up with the rules' above.
             Menu {
                 Picker("Kind", selection: Binding(get: { kind }, set: { editor.kind[list] = $0 })) {
-                    ForEach(PRFilter.Kind.allCases, id: \.self) { Label($0.label, systemImage: $0.symbol).tag($0) }
+                    ForEach([PRFilter.Kind.org, .repo], id: \.self) { Label($0.label, systemImage: $0.symbol).tag($0) }
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
@@ -249,14 +254,49 @@ private struct RuleList: View {
     }
 }
 
-/// What's typed in the Filters tab's add rows, kept here because `@State`
-/// isn't available (see `SettingsView`).
+/// The author rules of one of the Filters tab's lists, as logins with commas
+/// between them. Applied as they're typed.
+private struct AuthorsField: View {
+    let list: FilterList
+    let rules: Binding<[PRFilter.Rule]>
+    private let editor = FilterEditor.shared
+
+    var body: some View {
+        let typed = editor.authors[list]
+        TextField("Authors", text: Binding(get: { typed ?? saved }, set: { apply($0) }), prompt: Text("octocat, hubot"), axis: .vertical)
+            .lineLimit(2...6)
+            .multilineTextAlignment(.leading)
+            .help("GitHub usernames, with commas between them")
+        let rejected = PRFilter.authors(in: typed ?? "").rejected
+        if !rejected.isEmpty {
+            Text("Not a username: \(rejected.joined(separator: ", ")). Put a comma between usernames.")
+                .font(.caption)
+                .foregroundStyle(Color.danger)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var saved: String {
+        rules.wrappedValue.filter { $0.kind == .author }.map(\.value).joined(separator: ", ")
+    }
+
+    private func apply(_ text: String) {
+        editor.authors[list] = text
+        let updated = rules.wrappedValue.filter { $0.kind != .author } + PRFilter.authors(in: text).rules
+        if updated != rules.wrappedValue { rules.wrappedValue = updated }
+    }
+}
+
+/// What's typed in the Filters tab's add rows and author fields, kept here
+/// because `@State` isn't available (see `SettingsView`).
 @MainActor @Observable
 final class FilterEditor {
     static let shared = FilterEditor()
 
     var kind: [FilterList: PRFilter.Kind] = [:]
     var text: [FilterList: String] = [:]
+    /// The author fields as typed, until Settings closes.
+    var authors: [FilterList: String] = [:]
 }
 
 private extension PRFilter.Kind {

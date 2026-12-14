@@ -34,6 +34,19 @@ import Testing
         #expect(PRFilter.Rule(kind: .repo, input: "acme/a?pi") == nil)
     }
 
+    @Test func readsAuthorsFromACommaSeparatedList() {
+        #expect(PRFilter.authors(in: "@foo,bar, baz").rules == [rule(.author, "foo"), rule(.author, "bar"), rule(.author, "baz")])
+        #expect(PRFilter.authors(in: "  foo ,\n@bar\n,, renovate[bot],").rules.map(\.value) == ["foo", "bar", "renovate[bot]"])
+        // Repeats are dropped, whatever their case.
+        #expect(PRFilter.authors(in: "foo, @Foo, bar").rules.map(\.value) == ["foo", "bar"])
+        #expect(PRFilter.authors(in: "").rules.isEmpty)
+        #expect(PRFilter.authors(in: " , ").rules.isEmpty)
+
+        let missingComma = PRFilter.authors(in: "foo bar, baz, acme/api")
+        #expect(missingComma.rules.map(\.value) == ["baz"])
+        #expect(missingComma.rejected == ["foo bar", "acme/api"])
+    }
+
     @Test func sameRuleInAnotherCaseHasTheSameID() {
         #expect(rule(.repo, "Acme/API").id == rule(.repo, "acme/api").id)
         #expect(rule(.org, "acme").id != rule(.author, "acme").id)
