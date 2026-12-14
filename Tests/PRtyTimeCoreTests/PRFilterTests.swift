@@ -88,6 +88,28 @@ import Testing
         #expect(!filter.shows(repo: "acme/legacy", author: "bob", mine: false))
     }
 
+    @Test func hideDraftsLeavesOutDraftsByOthers() {
+        func draft(_ id: String, by author: String, isDraft: Bool = true) -> PullRequest {
+            var pr = pr(id, in: "acme/api", by: author)
+            pr.isDraft = isDraft
+            return pr
+        }
+        let filter = PRFilter(hideDrafts: true)
+        #expect(!filter.shows(draft("A", by: "bob"), mine: false))
+        #expect(filter.shows(draft("B", by: "bob", isDraft: false), mine: false))
+        #expect(filter.shows(draft("C", by: me), mine: true))
+        // Off by default.
+        #expect(PRFilter().shows(draft("A", by: "bob"), mine: false))
+
+        let buckets: [Bucket: [PullRequest]] = [
+            .direct: [draft("A", by: "bob"), draft("B", by: "bob", isDraft: false)],
+            .mine: [draft("C", by: me)],
+        ]
+        let sections = MenuSections(buckets: buckets, staleDays: 30, hideBots: true, filter: filter, now: now)
+        #expect(sections.toReview.map(\.id) == ["B"])
+        #expect(sections.mine.map(\.id) == ["C"])
+    }
+
     // MARK: - Saving
 
     @Test func savesAsJSON() {
@@ -95,7 +117,10 @@ import Testing
         #expect(PRFilter(rawValue: filter.rawValue) == filter)
         #expect(PRFilter(rawValue: "") == PRFilter())
         #expect(PRFilter(rawValue: "not json") == PRFilter())
-        // A list missing from the JSON is empty.
+        let drafts = PRFilter(hideDrafts: true)
+        #expect(PRFilter(rawValue: drafts.rawValue) == drafts)
+        #expect(drafts != PRFilter())
+        // A list missing from the JSON is empty, and drafts are shown.
         #expect(PRFilter(rawValue: #"{"hide":[{"kind":"org","value":"acme"}]}"#) == PRFilter(hide: [rule(.org, "acme")]))
     }
 

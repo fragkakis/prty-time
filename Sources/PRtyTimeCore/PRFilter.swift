@@ -8,6 +8,7 @@ import Foundation
 /// authors listed (if any are), the way GitHub search combines `org:`/`repo:`
 /// and `author:`. Author rules leave your own PRs alone, so Only rules naming
 /// your teammates don't empty My PRs. Names match ignoring case, as on GitHub.
+/// `hideDrafts` takes out drafts, except your own.
 public struct PRFilter: Sendable, Hashable {
     public enum Kind: String, Codable, Sendable, CaseIterable {
         /// The account owning the repo, an organization or a user: "acme".
@@ -57,26 +58,32 @@ public struct PRFilter: Sendable, Hashable {
 
     public var hide: [Rule]
     public var only: [Rule]
+    /// Hides drafts, except your own.
+    public var hideDrafts: Bool
 
-    public init(hide: [Rule] = [], only: [Rule] = []) {
+    public init(hide: [Rule] = [], only: [Rule] = [], hideDrafts: Bool = false) {
         self.hide = hide
         self.only = only
+        self.hideDrafts = hideDrafts
     }
 
     // Written out: as `RawRepresentable` it would otherwise compare and hash `rawValue`.
-    public static func == (a: Self, b: Self) -> Bool { a.hide == b.hide && a.only == b.only }
+    public static func == (a: Self, b: Self) -> Bool { a.hide == b.hide && a.only == b.only && a.hideDrafts == b.hideDrafts }
 
     public func hash(into hasher: inout Hasher) {
         hasher.combine(hide)
         hasher.combine(only)
+        hasher.combine(hideDrafts)
     }
 
     /// Whether `pr` is listed. `mine`: you opened it, so author rules don't apply.
     public func shows(_ pr: PullRequest, mine: Bool) -> Bool {
-        shows(repo: pr.repo, author: pr.author?.login, mine: mine)
+        if hideDrafts && pr.isDraft && !mine { return false }
+        return shows(repo: pr.repo, author: pr.author?.login, mine: mine)
     }
 
-    /// Whether a PR in `repo` ("owner/name") opened by `author` is listed.
+    /// Whether a PR in `repo` ("owner/name") opened by `author` is listed, going
+    /// by the Hide and Only rules alone: for merged PRs, which aren't drafts.
     public func shows(repo: String, author: String?, mine: Bool) -> Bool {
         if hide.isEmpty && only.isEmpty { return true }
         let repo = Self.key(repo)
@@ -111,18 +118,19 @@ extension PRFilter: RawRepresentable {
     private struct Stored: Codable {
         var hide: [Rule]?
         var only: [Rule]?
+        var hideDrafts: Bool?
     }
 
     /// Anything unreadable is no rules.
     public init(rawValue: String) {
         let stored = try? JSONDecoder().decode(Stored.self, from: Data(rawValue.utf8))
-        self.init(hide: stored?.hide ?? [], only: stored?.only ?? [])
+        self.init(hide: stored?.hide ?? [], only: stored?.only ?? [], hideDrafts: stored?.hideDrafts ?? false)
     }
 
     public var rawValue: String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        let data = (try? encoder.encode(Stored(hide: hide, only: only))) ?? Data()
+        let data = (try? encoder.encode(Stored(hide: hide, only: only, hideDrafts: hideDrafts))) ?? Data()
         return String(decoding: data, as: UTF8.self)
     }
 }

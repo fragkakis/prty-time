@@ -154,6 +154,7 @@ private struct FilterSettings: View {
             Section {
                 Toggle("Ignore bots (hide their PRs, mute their comments)", isOn: $ignoreBots)
                 Stepper("Hide team requests idle for \(staleDays) days", value: $staleDays, in: 1...365)
+                Toggle("Hide draft PRs (except your own)", isOn: $prFilter.hideDrafts)
             }
             Section("Hide PRs from") {
                 RuleList(list: .hide, rules: $prFilter.hide)
