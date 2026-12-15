@@ -51,6 +51,8 @@ enum AppInfo {
 
 enum Prefs {
     static let pollMinutes = "pollMinutes"
+    /// Poll less often on battery (see `PollSchedule.interval`).
+    static let slowOnBattery = "slowOnBattery"
     static let staleDays = "staleDays"
     static let ignoreBots = "ignoreBots"
     static let showLineCounts = "showLineCounts"
@@ -78,6 +80,7 @@ enum Prefs {
     /// Each pref's default, registered at launch. `@AppStorage` declarations start from these too.
     enum Default {
         static let pollMinutes = 2.0
+        static let slowOnBattery = true
         static let staleDays = 30
         static let ignoreBots = true
         static let showLineCounts = true
@@ -102,13 +105,14 @@ enum Prefs {
                 filter: PRFilter(rawValue: defaults.string(forKey: prFilter) ?? ""),
                 notifySelf: notifySelf,
                 enabled: Set(NotificationCategory.allCases.filter { defaults.bool(forKey: notifyKey($0)) })
-            )
+            ),
+            power: defaults.bool(forKey: slowOnBattery) ? Power.state : .pluggedIn
         )
     }
 
     static func registerDefaults() {
         var defaults: [String: Any] = [
-            pollMinutes: Default.pollMinutes, staleDays: Default.staleDays, ignoreBots: Default.ignoreBots,
+            pollMinutes: Default.pollMinutes, slowOnBattery: Default.slowOnBattery, staleDays: Default.staleDays, ignoreBots: Default.ignoreBots,
             showLineCounts: Default.showLineCounts, showChecks: Default.showChecks, checkUpdates: Default.checkUpdates,
             notificationGrouping: Default.notificationGrouping.rawValue, customRepoOrder: Default.customRepoOrder,
             prFilter: Default.prFilter.rawValue,

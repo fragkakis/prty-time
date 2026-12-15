@@ -15,6 +15,19 @@ import Testing
         #expect(PollSchedule.interval(minutes: 0) == 60)
     }
 
+    @Test func pollsLessOftenOnBattery() {
+        #expect(PollSchedule.interval(minutes: 2, power: .pluggedIn) == 120)
+        #expect(PollSchedule.interval(minutes: 2, power: .battery) == 300)
+        #expect(PollSchedule.interval(minutes: 2, power: .lowPower) == 900)
+        // A longer interval chosen in Settings is kept.
+        #expect(PollSchedule.interval(minutes: 10, power: .battery) == 600)
+        #expect(PollSchedule.interval(minutes: 30, power: .lowPower) == 1800)
+    }
+
+    @Test func toleranceIsATenthOfTheDelay() {
+        #expect(PollSchedule.tolerance(delay: 120) == 12)
+    }
+
     @Test func retriesBackOffFromThirtySecondsToTenMinutes() {
         #expect((1...7).map { PollSchedule.retryDelay(failures: $0) } == [30, 60, 120, 240, 480, 600, 600])
         #expect(PollSchedule.retryDelay(failures: 0) == 30)

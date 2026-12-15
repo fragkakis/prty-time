@@ -17,11 +17,14 @@ public struct PollSettings: Sendable {
     /// Fetch checks and merge conflicts of the PRs the panel lists.
     public var fetchChecks: Bool
     public var diff: DiffSettings
+    /// Stretches the interval on battery (see `PollSchedule.interval`).
+    public var power: PowerState
 
-    public init(intervalMinutes: Double, fetchChecks: Bool, diff: DiffSettings) {
+    public init(intervalMinutes: Double, fetchChecks: Bool, diff: DiffSettings, power: PowerState = .pluggedIn) {
         self.intervalMinutes = intervalMinutes
         self.fetchChecks = fetchChecks
         self.diff = diff
+        self.power = power
     }
 }
 
@@ -65,7 +68,7 @@ public actor Poller {
     }
 
     public func run(previous: Snapshot?, settings: PollSettings, now: Date = Date()) async -> Outcome {
-        let interval = PollSchedule.interval(minutes: settings.intervalMinutes)
+        let interval = PollSchedule.interval(minutes: settings.intervalMinutes, power: settings.power)
         do {
             let result = try await github.poll()
             var data = result.data

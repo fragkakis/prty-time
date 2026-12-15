@@ -27,6 +27,7 @@ private extension View {
 
 private struct GeneralSettings: View {
     @AppStorage(Prefs.pollMinutes) private var pollMinutes = Prefs.Default.pollMinutes
+    @AppStorage(Prefs.slowOnBattery) private var slowOnBattery = Prefs.Default.slowOnBattery
     @AppStorage(Prefs.checkUpdates) private var checkUpdates = Prefs.Default.checkUpdates
     private let loginItem = LoginItem.shared
     private let store = PRStore.shared
@@ -35,6 +36,8 @@ private struct GeneralSettings: View {
         Form {
             Section {
                 Stepper("Check every \(Int(pollMinutes)) min", value: $pollMinutes, in: 1...30, step: 1)
+                Toggle("Check less often on battery", isOn: $slowOnBattery)
+                    .help("At most every 5 min on battery, and every 15 min in Low Power Mode")
                 // A closure, not `set: loginItem.set`: passing the method crashes Swift 6.3's compiler.
                 Toggle("Launch at login", isOn: Binding(get: { loginItem.isEnabled }, set: { loginItem.set($0) }))
                 if let error = loginItem.error {

@@ -44,6 +44,13 @@ final class PRStore {
     @ObservationIgnored private let stateStore = StateStore()
     @ObservationIgnored private let notifier = Notifier()
     @ObservationIgnored private var loop: Task<Void, Never>?
+    /// Why polling is paused: nobody can see the panel or a notification.
+    @ObservationIgnored private var pauses: Set<Pause> = []
+    @ObservationIgnored private var resuming: Task<Void, Never>?
+
+    private enum Pause {
+        case systemAsleep, screensAsleep, sessionInactive
+    }
     @ObservationIgnored private let log = Logger(subsystem: AppInfo.subsystem, category: "poll")
 
     private init() {
@@ -70,19 +77,52 @@ final class PRStore {
         update = UserDefaults.standard.bool(forKey: Prefs.checkUpdates) ? Self.savedUpdate() : nil
         notifier.onOpen = { [weak self] id in self?.markRead(id) }
         notifier.activate()
-        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
-            Task { @MainActor in
-                // Give the network a moment to come back.
-                try? await Task.sleep(for: .seconds(5))
-                PRStore.shared.refreshNow()
+        // No polls while the Mac or its screens sleep, or another user has the
+        // screen. Without this the loop also ran in the Mac's maintenance wakes:
+        // `Task.sleep` counts the time asleep, so a poll was due at each one.
+        let pausing: [(Notification.Name, Notification.Name, Pause)] = [
+            (NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification, .systemAsleep),
+            (NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification, .screensAsleep),
+            (NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.sessionDidBecomeActiveNotification, .sessionInactive),
+        ]
+        let center = NSWorkspace.shared.notificationCenter
+        for (pause, resume, reason) in pausing {
+            center.addObserver(forName: pause, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { PRStore.shared.pause(reason) }
+            }
+            center.addObserver(forName: resume, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { PRStore.shared.resume(reason) }
             }
         }
         restartLoop()
     }
 
     func refreshNow() {
-        guard !isRefreshing else { return }
+        guard !isRefreshing, pauses.isEmpty else { return }
         restartLoop()
+    }
+
+    private func pause(_ reason: Pause) {
+        guard pauses.insert(reason).inserted else { return }
+        log.notice("paused: \(String(describing: reason), privacy: .public)")
+        resuming?.cancel()
+        loop?.cancel()
+    }
+
+    /// Polls again once nothing pauses it. Also without a matching `pause`
+    /// (a wake whose sleep wasn't announced), as the poll before it is stale.
+    private func resume(_ reason: Pause) {
+        pauses.remove(reason)
+        guard pauses.isEmpty else { return }
+        resuming?.cancel()
+        resuming = Task {
+            // Give the network a moment to come back. Waking posts several of
+            // these notifications; the last one polls.
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+            log.notice("resumed: \(String(describing: reason), privacy: .public)")
+            refreshNow()
+        }
     }
 
     func open(_ pr: PullRequest) {
@@ -149,7 +189,7 @@ final class PRStore {
         loop = Task {
             while !Task.isCancelled {
                 let delay = await poll()
-                try? await Task.sleep(for: .seconds(delay))
+                try? await Task.sleep(for: .seconds(delay), tolerance: .seconds(PollSchedule.tolerance(delay: delay)))
             }
         }
     }
